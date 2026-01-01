@@ -1,0 +1,62 @@
+.cell {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    color: green;
+    border-top: 1px solid rgb(164, 164, 164);
+    border-left: 1px solid rgb(164, 164, 164);
+    }
+
+.cell .fixedValue {
+    font-weight: bold;
+    color: red;
+    cursor: not-allowed;
+    }
+
+.cell:has(.fixedValue) {
+    cursor: not-allowed;
+    }
+
+.cell input {
+    width: 90%;
+    height: 90%;
+    font-size: 16px;
+    text-align: center;
+    border: none;
+    outline: none;
+    }
+
+.cell input:focus {
+    background-color: #e0f7fa;
+    }
+
+.cell {
+    transition: background-color 500ms ease-out;
+}
+
+.cell:hover {
+    transition: background-color 10ms ease-in;
+}
+
+.cell:hover {
+    background-color: #f1f1f1;
+}
+
+.cell.edge-horizontal {
+    border-top: 3px solid white;
+    }
+
+.cell.edge-vertical {
+    border-left: 3px solid white;
+    }
+
+.cell.bottom-edge {
+    border-bottom: 3px solid white;
+    }
+
+.cell.right-edge {
+    border-right: 3px solid white;
+    }
