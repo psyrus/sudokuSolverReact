@@ -60,3 +60,15 @@
 .cell.right-edge {
     border-right: 3px solid white;
     }
+.cell.possibilities-1 {
+    background-color: #32ff62;
+    }
+.cell.possibilities-2 {
+    background-color: #e1f87d;
+    }
+.cell.possibilities-3 {
+    background-color: #f9c320;
+    }
+.cell.possibilities-4 {
+    background-color: #f37221;
+    }

@@ -21,9 +21,16 @@ var initialValuesMatrix = [
     [0, 0, 7, 2, 0, 6, 3, 0, 0]
 ];
 var thisGrid: GridItem[][] = Array(gridDimensions).fill(null).map((r, rIndex) => Array(gridDimensions).fill(null).map((c, colIndex) => {
+    const assignedValue = initialValuesMatrix[rIndex][colIndex];
+    const assignedPossibleValues = Array(gridDimensions + 1).fill(0);
+    if (assignedValue !== 0) {
+        assignedPossibleValues[assignedValue] = 1;
+    } else {
+        assignedPossibleValues.fill(1);
+    }
     return {
-        value: initialValuesMatrix[rIndex][colIndex],
-        possibleValues: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+        value: assignedValue,
+        possibleValues: assignedPossibleValues
     }
 }));
 
@@ -77,6 +84,28 @@ export function Grid() {
         return valuesPresent;
     }
 
+    function getRowPossibleValuesAggregated(inputGrid: GridItem[][], rowIndex: number, excludeColumnIndex: number): number[] {
+        var aggregatedPossibleValues = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+        for (let cellIndex = 0; cellIndex < inputGrid[rowIndex].length; cellIndex++) {
+            if (cellIndex === excludeColumnIndex) {
+                continue;
+            }
+            const currentCell = inputGrid[rowIndex][cellIndex];
+
+            // Refining based only on the other possible values so we can ignore cell values
+            if (currentCell.value !== 0) {
+                continue;
+            }
+            
+            for (let possibleValueIndex = 0; possibleValueIndex < aggregatedPossibleValues.length; possibleValueIndex++) {
+                aggregatedPossibleValues[possibleValueIndex] = currentCell.possibleValues[possibleValueIndex] | aggregatedPossibleValues[possibleValueIndex];
+            }
+        }
+
+        return aggregatedPossibleValues
+    }
+
     function getCellPossibleValues(inputGrid: GridItem[][], rowIndex: number, columnIndex: number): number[] {
         var possibleValues = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]; // Index 0 is unused
 
@@ -108,17 +137,53 @@ export function Grid() {
         for (let rowIndex = 0; rowIndex < gridDimensions; rowIndex++) {
             for (let colIndex = 0; colIndex < gridDimensions; colIndex++) {
                 // Exclude items that are already filled in
-                if (displayGrid[rowIndex][colIndex].value !== 0) {
+                if (inputGrid[rowIndex][colIndex].value !== 0) {
                     continue;
                 }
-
                 inputGrid[rowIndex][colIndex].possibleValues = getCellPossibleValues(inputGrid, rowIndex, colIndex);
             }
         }
 
+        // Loop once more to refine possible values based on peers' possible values
+        for (let rowIndex = 0; rowIndex < gridDimensions; rowIndex++) {
+            for (let colIndex = 0; colIndex < gridDimensions; colIndex++) {
+                // Exclude items that are already filled in
+                if (inputGrid[rowIndex][colIndex].value !== 0) {
+                    continue;
+                }
+                // Eliminate based on possible values in the same row. If a number can only go in one cell in the row, it must go there. Get an array of the possible values and use XOR to find a unique possible value.
+                const rowOtherPossibleValues = getRowPossibleValuesAggregated(inputGrid, rowIndex, colIndex);
+                // const colOtherPossibleValues = getColPossibleValuesAggregated(inputGrid, rowIndex, colIndex);
+                // const boxOtherPossibleValues = getBoxPossibleValuesAggregated(inputGrid, rowIndex, colIndex);
+
+                // console.log(`Row aggregated possible values for row ${rowIndex}, excluding column ${colIndex}: ${rowOtherPossibleValues}`);
+
+                // loop through each aggregated possible value and XOR with the current cell possible values, if any are a 1, that must be its value (I think...)
+                for (let possibleValueIndex = 0; possibleValueIndex < rowOtherPossibleValues.length; possibleValueIndex++) {
+                    const xorResult = rowOtherPossibleValues[possibleValueIndex] ^ inputGrid[rowIndex][colIndex].possibleValues[possibleValueIndex]
+                    if (xorResult === 1) {
+                        // console.log(`Found unique possible value ${possibleValueIndex} for cell [${rowIndex}, ${colIndex}] based on row analysis.`);
+                    }
+                }
+
+                var lastFoundUniqueIndex = 0;
+                const currentCell = inputGrid[rowIndex][colIndex];
+                const countPossibleValuesTrimmed = currentCell.possibleValues.reduce((accumulator, currentValue, currentReducerIndex) => {
+                    const xorResult = currentValue ^ rowOtherPossibleValues[currentReducerIndex];
+                    if (xorResult === 1) {
+                        lastFoundUniqueIndex = currentReducerIndex;
+                    }
+                    return accumulator += xorResult;
+                }, 0)
+                if (countPossibleValuesTrimmed === 1) {
+                    console.log(`Count of possible values after trimming for cell [${rowIndex}, ${colIndex}]: ${countPossibleValuesTrimmed} - ${lastFoundUniqueIndex}`);
+                }
+            }
+        }
+
         // Log to console for debugging
-        console.log("Updated Grid with Possible Values:");
-        console.log(inputGrid[0][4]);
+        // console.log("Updated Grid with Possible Values:");
+        // console.log(inputGrid[0][4]);
         // for (let rowIndex = 0; rowIndex < gridDimensions; rowIndex++) {
         //     var rowString = "";
         //     for (let colIndex = 0; colIndex < gridDimensions; colIndex++) {
@@ -140,7 +205,7 @@ export function Grid() {
     updateAllPossibleValues(displayGrid);
 
     useEffect(() => {
-        console.log("Display Grid updated:");
+        console.log("Display Grid updated");
     }, [displayGrid]);
 
     return <div>
@@ -148,13 +213,21 @@ export function Grid() {
         {displayGrid.map((row, rowIndex) => (
             <div key={rowIndex} style={{ display: 'flex' }}>
                 {row.map((cell, cellIndex) => (
-                    <div key={cellIndex} className={getCellClassName(rowIndex, cellIndex)}>
-                        <GridCell
+                    <div key={cellIndex} className={`${getCellClassName(rowIndex, cellIndex)} possibilities-${cell.possibleValues.filter(v => v === 1).length}`}>
+                        {/* <GridCell
                             coordinateTuple={[rowIndex, cellIndex]}
                             value={cell.value}
                             possibleValues={cell.possibleValues}
                             changeCallback={updateCellValue}
-                        />
+                        /> */}
+                    <div className="cell">
+                    { cell.value === 0 ? (
+                    <select name={`cell-${cell.value}`} id={`cell-${cell.value}`} onChange={(event) => { console.log(`Change detected at [${rowIndex}, ${cellIndex}] to new value of ${event.target.value}`); updateCellValue(rowIndex, cellIndex, parseInt(event.target.value)); }}>
+                        <option value="0"> </option>
+                        {cell.possibleValues.map((val, index) => index > 0 && val === 1 ? <option key={index} value={index}>{index}</option> : null)}
+                    </select>
+                    ) : <span className="fixedValue">{cell.value}</span>}
+                    </div>
                     </div>
                 ))}
             </div>
