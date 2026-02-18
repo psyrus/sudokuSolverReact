@@ -40,6 +40,7 @@ var finalIndex = 8;
 export function Grid() {
     const [displayGrid, setDisplayGrid] = useState<GridItem[][]>(thisGrid);
     const [clickedCount, updateClickedCount] = useState<number>(0);
+    const [trimBasedOnOtherPossibilities, updateTrimBasedOnOtherPossibilities] = useState<boolean>(true);
 
     function getCellClassName(rowIndex: number, cellIndex: number): string {
         var className = "cell";
@@ -66,12 +67,18 @@ export function Grid() {
         return inputGrid.map(row => row[columnIndex].value);
     }
 
-    function getBoxValues(inputGrid: GridItem[][], rowIndex: number, columnIndex: number): number[] {
-        var valuesPresent = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-
+    function getBoxTopLeftCoordinates(rowIndex: number, columnIndex: number): number[] {
         // Figure out where the top left of the 3x3 box is by normalizing the current cell with divide by 3 (floor)
         var boxTopLeftRow = innerBoxDimensions * Math.floor((rowIndex) / innerBoxDimensions);
         var boxTopLeftCol = innerBoxDimensions * Math.floor((columnIndex) / innerBoxDimensions);
+
+        return [boxTopLeftRow, boxTopLeftCol];
+    }
+
+    function getBoxValues(inputGrid: GridItem[][], rowIndex: number, columnIndex: number): number[] {
+        var valuesPresent = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+        const [boxTopLeftRow, boxTopLeftCol] = getBoxTopLeftCoordinates(rowIndex, columnIndex)
 
         // Loop top left to bottom right in the box to get all the values
         for (let rowLoopIndex = 0; rowLoopIndex < innerBoxDimensions; rowLoopIndex++) {
@@ -97,9 +104,60 @@ export function Grid() {
             if (currentCell.value !== 0) {
                 continue;
             }
-            
+
             for (let possibleValueIndex = 0; possibleValueIndex < aggregatedPossibleValues.length; possibleValueIndex++) {
                 aggregatedPossibleValues[possibleValueIndex] = currentCell.possibleValues[possibleValueIndex] | aggregatedPossibleValues[possibleValueIndex];
+            }
+        }
+
+        return aggregatedPossibleValues
+    }
+
+    function getColPossibleValuesAggregated(inputGrid: GridItem[][], colIndex: number, excludeRowIndex: number): number[] {
+        var aggregatedPossibleValues = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+        for (let rowIndex = 0; rowIndex < inputGrid.length; rowIndex++) {
+            if (rowIndex === excludeRowIndex) {
+                continue;
+            }
+            const currentCell = inputGrid[rowIndex][colIndex];
+
+            // Refining based only on the other possible values so we can ignore cell values
+            if (currentCell.value !== 0) {
+                continue;
+            }
+
+            for (let possibleValueIndex = 0; possibleValueIndex < aggregatedPossibleValues.length; possibleValueIndex++) {
+                aggregatedPossibleValues[possibleValueIndex] = currentCell.possibleValues[possibleValueIndex] | aggregatedPossibleValues[possibleValueIndex];
+            }
+        }
+
+        return aggregatedPossibleValues
+    }
+
+    function getBoxPossibleValuesAggregated(inputGrid: GridItem[][], excludeRowIndex: number, excludeColumnIndex: number): number[] {
+        var aggregatedPossibleValues = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+        const [boxTopLeftRow, boxTopLeftCol] = getBoxTopLeftCoordinates(excludeRowIndex, excludeColumnIndex);
+
+        // Loop top left to bottom right in the box to get all the values
+        for (let rowLoopIndex = 0; rowLoopIndex < innerBoxDimensions; rowLoopIndex++) {
+            for (let colLoopIndex = 0; colLoopIndex < innerBoxDimensions; colLoopIndex++) {
+
+                if (rowLoopIndex === excludeRowIndex && colLoopIndex === excludeColumnIndex) {
+                    continue;
+                }
+
+                const currentCell = inputGrid[rowLoopIndex][colLoopIndex];
+
+                // Refining based only on the other possible values so we can ignore cell values
+                if (currentCell.value !== 0) {
+                    continue;
+                }
+
+                for (let possibleValueIndex = 0; possibleValueIndex < aggregatedPossibleValues.length; possibleValueIndex++) {
+                    aggregatedPossibleValues[possibleValueIndex] = currentCell.possibleValues[possibleValueIndex] | aggregatedPossibleValues[possibleValueIndex];
+                }
             }
         }
 
@@ -144,6 +202,10 @@ export function Grid() {
             }
         }
 
+        if (!trimBasedOnOtherPossibilities) {
+            return inputGrid;
+        }
+
         // Loop once more to refine possible values based on peers' possible values
         for (let rowIndex = 0; rowIndex < gridDimensions; rowIndex++) {
             for (let colIndex = 0; colIndex < gridDimensions; colIndex++) {
@@ -151,32 +213,74 @@ export function Grid() {
                 if (inputGrid[rowIndex][colIndex].value !== 0) {
                     continue;
                 }
-                // Eliminate based on possible values in the same row. If a number can only go in one cell in the row, it must go there. Get an array of the possible values and use XOR to find a unique possible value.
+                const currentCell = inputGrid[rowIndex][colIndex];
+
+                // Eliminate based on possible values in the same row/col/box. If a number can only go in one cell in the row, it must go there. Get an array of the possible values and use XOR to find a unique possible value.
                 const rowOtherPossibleValues = getRowPossibleValuesAggregated(inputGrid, rowIndex, colIndex);
-                // const colOtherPossibleValues = getColPossibleValuesAggregated(inputGrid, rowIndex, colIndex);
-                // const boxOtherPossibleValues = getBoxPossibleValuesAggregated(inputGrid, rowIndex, colIndex);
+                const colOtherPossibleValues = getColPossibleValuesAggregated(inputGrid, rowIndex, colIndex);
+                const boxOtherPossibleValues = getBoxPossibleValuesAggregated(inputGrid, rowIndex, colIndex);
+
+                // const otherPossibleValuesAggregated = rowOtherPossibleValues.map((value, index) => {
+                //     return value | colOtherPossibleValues[index] | boxOtherPossibleValues[index]
+                // })
 
                 // console.log(`Row aggregated possible values for row ${rowIndex}, excluding column ${colIndex}: ${rowOtherPossibleValues}`);
 
                 // loop through each aggregated possible value and XOR with the current cell possible values, if any are a 1, that must be its value (I think...)
-                for (let possibleValueIndex = 0; possibleValueIndex < rowOtherPossibleValues.length; possibleValueIndex++) {
-                    const xorResult = rowOtherPossibleValues[possibleValueIndex] ^ inputGrid[rowIndex][colIndex].possibleValues[possibleValueIndex]
-                    if (xorResult === 1) {
-                        // console.log(`Found unique possible value ${possibleValueIndex} for cell [${rowIndex}, ${colIndex}] based on row analysis.`);
+                var uniquePossibleValueIndex = 0
+                for (let uniqueSearchIndex = 0; uniqueSearchIndex < currentCell.possibleValues.length; uniqueSearchIndex++) {
+                    if (currentCell.possibleValues[uniqueSearchIndex] == 1 && rowOtherPossibleValues[uniqueSearchIndex] == 0) {
+
+                        if (uniquePossibleValueIndex !== 0) {
+                            uniquePossibleValueIndex = 0;
+                            break;
+                        }
+
+                        uniquePossibleValueIndex = uniqueSearchIndex;
                     }
                 }
 
-                var lastFoundUniqueIndex = 0;
-                const currentCell = inputGrid[rowIndex][colIndex];
-                const countPossibleValuesTrimmed = currentCell.possibleValues.reduce((accumulator, currentValue, currentReducerIndex) => {
-                    const xorResult = currentValue ^ rowOtherPossibleValues[currentReducerIndex];
-                    if (xorResult === 1) {
-                        lastFoundUniqueIndex = currentReducerIndex;
+                if (uniquePossibleValueIndex > 0) {
+                    currentCell.possibleValues.fill(0);
+                    currentCell.possibleValues[uniquePossibleValueIndex] = 1;
+                }
+
+                // Repeat for column
+                uniquePossibleValueIndex = 0
+                for (let uniqueSearchIndex = 0; uniqueSearchIndex < currentCell.possibleValues.length; uniqueSearchIndex++) {
+                    if (currentCell.possibleValues[uniqueSearchIndex] == 1 && colOtherPossibleValues[uniqueSearchIndex] == 0) {
+
+                        if (uniquePossibleValueIndex !== 0) {
+                            uniquePossibleValueIndex = 0;
+                            break;
+                        }
+
+                        uniquePossibleValueIndex = uniqueSearchIndex;
                     }
-                    return accumulator += xorResult;
-                }, 0)
-                if (countPossibleValuesTrimmed === 1) {
-                    console.log(`Count of possible values after trimming for cell [${rowIndex}, ${colIndex}]: ${countPossibleValuesTrimmed} - ${lastFoundUniqueIndex}`);
+                }
+
+                if (uniquePossibleValueIndex > 0) {
+                    currentCell.possibleValues.fill(0);
+                    currentCell.possibleValues[uniquePossibleValueIndex] = 1;
+                }
+
+                // Repeat for box
+                uniquePossibleValueIndex = 0
+                for (let uniqueSearchIndex = 0; uniqueSearchIndex < currentCell.possibleValues.length; uniqueSearchIndex++) {
+                    if (currentCell.possibleValues[uniqueSearchIndex] == 1 && boxOtherPossibleValues[uniqueSearchIndex] == 0) {
+
+                        if (uniquePossibleValueIndex !== 0) {
+                            uniquePossibleValueIndex = 0;
+                            break;
+                        }
+
+                        uniquePossibleValueIndex = uniqueSearchIndex;
+                    }
+                }
+
+                if (uniquePossibleValueIndex > 0) {
+                    currentCell.possibleValues.fill(0);
+                    currentCell.possibleValues[uniquePossibleValueIndex] = 1;
                 }
             }
         }
@@ -220,14 +324,14 @@ export function Grid() {
                             possibleValues={cell.possibleValues}
                             changeCallback={updateCellValue}
                         /> */}
-                    <div className="cell">
-                    { cell.value === 0 ? (
-                    <select name={`cell-${cell.value}`} id={`cell-${cell.value}`} onChange={(event) => { console.log(`Change detected at [${rowIndex}, ${cellIndex}] to new value of ${event.target.value}`); updateCellValue(rowIndex, cellIndex, parseInt(event.target.value)); }}>
-                        <option value="0"> </option>
-                        {cell.possibleValues.map((val, index) => index > 0 && val === 1 ? <option key={index} value={index}>{index}</option> : null)}
-                    </select>
-                    ) : <span className="fixedValue">{cell.value}</span>}
-                    </div>
+                        <div className="cell">
+                            {cell.value === 0 ? (
+                                <select name={`cell-${cell.value}`} id={`cell-${cell.value}`} onChange={(event) => { console.log(`Change detected at [${rowIndex}, ${cellIndex}] to new value of ${event.target.value}`); updateCellValue(rowIndex, cellIndex, parseInt(event.target.value)); }}>
+                                    <option value="0"> </option>
+                                    {cell.possibleValues.map((val, index) => index > 0 && val === 1 ? <option key={index} value={index}>{index}</option> : null)}
+                                </select>
+                            ) : <span className="fixedValue">{cell.value}</span>}
+                        </div>
                     </div>
                 ))}
             </div>
@@ -238,5 +342,14 @@ export function Grid() {
             var updatedGrid = updateAllPossibleValues(displayGrid);
             setDisplayGrid([...updatedGrid]);
         }}>Update Possible Values ({clickedCount})</button>
+        <br></br>
+        <label>
+            <input
+                type="checkbox"
+                checked={trimBasedOnOtherPossibilities}
+                onChange={(e) => updateTrimBasedOnOtherPossibilities(e.target.checked)}
+            />
+            Trim Based on Other Possibilities
+        </label>
     </div>;
 }
